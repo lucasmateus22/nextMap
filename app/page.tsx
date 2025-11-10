@@ -1,48 +1,27 @@
 'use client';
 
+import FloatingActions from '@/components/floating-actions';
+import { getCoords, getRoute, verifyDangerRoute } from "@/app/utils/search-route";
 import React, { useRef, useEffect, useState, useCallback } from 'react';
-// IMPORTANTE: A linha de importação abaixo foi removida para contornar o erro de compilação 
-// no ambiente simulado, pois o "mapbox-gl" não pode ser resolvido como um módulo.
-// Em seu projeto Next.js real, mantenha: import mapboxgl, { Map, Marker, LngLatLike } from 'mapbox-gl';
-
-// Tipos genéricos para Mapbox, assumindo que serão fornecidos pelo script injetado globalmente
-type Map = any; 
+type Map = any;
 type Marker = any;
-type LngLatLike = [number, number]; 
+type LngLatLike = [number, number];
 type MapboxGl = any; // Representa o objeto global mapboxgl
 
-// --- CONFIGURAÇÃO INLINE PARA COMPILAÇÃO NO AMBIENTE SIMULADO ---
-// Em um projeto Next.js real, você manteria o arquivo 'config.ts' separado.
-
-// CORREÇÃO: O token será lido da variável de ambiente NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN 
-// no seu projeto Next.js real. Mantemos o token de exemplo como fallback para o ambiente Canvas.
 const MAPBOX_ACCESS_TOKEN: unknown = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
 
 const COLOR_MAP: string = "mapbox://styles/mapbox/outdoors-v11";
 const RECIFE: [number, number] = [-34.8849312, -8.0572238];
-// ------------------------------------------------------------------
-
-// Tipos para as coordenadas do usuário
-type UserCoords = [number, number]; // [Longitude, Latitude]
-
-// REMOVIDO: A atribuição de token fora do componente não é necessária e pode ser feita dentro do useEffect para maior controle.
-
-// Componente React que irá renderizar e gerenciar o mapa
+type UserCoords = [number, number]; 
 const MapboxMap: React.FC = () => {
-    // Referência para o container DOM do mapa
     const mapContainerRef = useRef<HTMLDivElement>(null);
-    // Referência para a instância do objeto Mapbox Map
     const mapRef = useRef<Map | null>(null);
-    // Referência para o marcador de localização do usuário
     const userLocationMarkerRef = useRef<Marker | null>(null);
 
-    // Estado para controle de carregamento, útil para mostrar loaders
     const [isMapLoaded, setIsMapLoaded] = useState<boolean>(false);
-    // Estado para armazenar mensagens de erro (ex: falha na geolocalização)
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     /**
-     * Tenta obter a localização do usuário usando Geolocation API.
      * @returns Promise<UserCoords> [longitude, latitude]
      */
     const getUserLocation = useCallback((): Promise<UserCoords> => {
@@ -54,7 +33,6 @@ const MapboxMap: React.FC = () => {
             navigator.geolocation.getCurrentPosition(
                 (position) => {
                     const { longitude, latitude } = position.coords;
-                    // Resolve com [longitude, latitude], que é o formato LngLatLike
                     resolve([longitude, latitude] as UserCoords);
                 },
                 (error: GeolocationPositionError) => {
@@ -76,10 +54,6 @@ const MapboxMap: React.FC = () => {
         });
     }, []);
 
-    /**
-     * Centraliza o mapa na localização do usuário ou exibe um aviso se falhar.
-     * Deve ser chamado apenas após o mapa ser carregado.
-     */
     const centerMapOnUserFallBack = useCallback(async () => {
         const map = mapRef.current;
         const mapboxgl: MapboxGl = (window as any).mapboxgl;
@@ -95,17 +69,15 @@ const MapboxMap: React.FC = () => {
                 duration: 2000,
             });
 
-            // Remove o marcador antigo, se houver
             if (userLocationMarkerRef.current) {
                 userLocationMarkerRef.current.remove();
             }
 
-            // Cria e adiciona o novo marcador (usando mapboxgl.Marker)
             userLocationMarkerRef.current = new mapboxgl.Marker({ color: '#10B981' })
                 .setLngLat(userCoords as LngLatLike)
                 .setPopup(new mapboxgl.Popup().setHTML("<h4>Sua Localização Atual</h4>"))
                 .addTo(map);
-            
+
             console.log("Mapa centrado na localização do usuário.");
         } catch (error) {
             const message = error instanceof Error ? error.message : "Erro desconhecido.";
@@ -114,10 +86,7 @@ const MapboxMap: React.FC = () => {
         }
     }, [getUserLocation]);
 
-    // Efeito para Inicialização e Limpeza do Mapa (ComponentDidMount/WillUnmount)
     useEffect(() => {
-        // --- INJEÇÃO DE DEPENDÊNCIAS (APENAS PARA ESTE AMBIENTE SIMULADO) ---
-        // Iremos usar a versão mais recente do Mapbox GL JS 
         const mapboxgl: MapboxGl = (window as any).mapboxgl;
 
         if (typeof mapboxgl === 'undefined') {
@@ -136,60 +105,82 @@ const MapboxMap: React.FC = () => {
             const mapboxgl: MapboxGl = (window as any).mapboxgl;
 
             if (mapRef.current || !mapContainerRef.current) return;
-            
-            // Verifica se o objeto global Mapboxgl está carregado
+
             if (mapboxgl && typeof mapboxgl.Map === 'function') {
-                // 1. Definição obrigatória do Token na variável da API
                 mapboxgl.accessToken = MAPBOX_ACCESS_TOKEN;
 
-                // 2. Cria o objeto map
                 const map = new mapboxgl.Map({
                     container: mapContainerRef.current,
                     style: COLOR_MAP,
-                    center: RECIFE as LngLatLike, 
+                    center: RECIFE as LngLatLike,
                     zoom: 10,
                     projection: 'mercator',
                 });
 
                 mapRef.current = map;
 
-                // 3. Adiciona listeners após o carregamento
                 map.on('load', () => {
                     setIsMapLoaded(true);
                     centerMapOnUserFallBack();
                 });
             } else {
-                // Tenta novamente após um pequeno atraso, esperando o script carregar
                 setTimeout(initializeMap, 200);
             }
         };
 
-        // Chama a inicialização
         initializeMap();
 
-        // Efeito de Limpeza: Remove a instância do mapa para evitar vazamento de memória
         return () => {
             if (mapRef.current) {
                 mapRef.current.remove();
                 mapRef.current = null;
             }
         };
-    }, [centerMapOnUserFallBack]); // Dependências do efeito
+    }, [centerMapOnUserFallBack]); // Dependências do efeitos
+
+    const searchRouteModal = () => {
+        
+    }
+
+    const destinationUser = useRef<HTMLAnchorElement>(null);
+
+    const handleSearchRoute = async () => {
+        const from = mapRef.current;
+        const to = destinationUser;
+        const fromCoords = await getCoords(from);
+        const toCoords = await getCoords(to);
+        const route = await getRoute(fromCoords, toCoords);
+        console.log("Rota obtida:", route);
+    };
+
+    const handleGetCurrentCoords = async () => {
+        if ("geolocation" in navigator) {
+            navigator.geolocation.getCurrentPosition((pos) => {
+                console.log("Localização atual:", pos.coords.latitude, pos.coords.longitude);
+            });
+        }
+    };
+
+    const handleCheckDangerRoutes = async () => {
+        const routeGeometry = await getRoute([-34.9, -8.05], [-34.85, -8.02]);
+        const danger = verifyDangerRoute(routeGeometry);
+        console.log("Rota perigosa?", danger);
+    };
 
     return (
-        <div className="flex flex-col h-[100%] p-4 bg-gray-50 font-inter">
-           
+        <div className="flex flex-col h-[100%] p-4 font-inter">
+
             {/* Mensagem de Erro */}
             {errorMessage && (
-                 <div role="alert" className="absolute z-1 right-10 top-40 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 shadow-md transition duration-300">
+                <div role="alert" className="absolute z-1 right-10 top-[10vh] bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4 shadow-md transition duration-300">
                     <p className="font-bold">Erro de Geolocalização</p>
                     <p className="text-sm">{errorMessage}</p>
-                 </div>
+                </div>
             )}
 
-            <div 
-                ref={mapContainerRef} 
-                id="map" 
+            <div
+                ref={mapContainerRef}
+                id="map"
                 className="flex-grow w-full rounded-xl shadow-2xl overflow-hidden border border-gray-200 relative"
                 style={{ minHeight: '400px' }}
             >
@@ -202,9 +193,13 @@ const MapboxMap: React.FC = () => {
                         <span className='text-indigo-600 font-medium mt-3'>Carregando Mapa...</span>
                     </div>
                 )}
+                <FloatingActions
+                    onSearchRoute={searchRouteModal}//handleSearchRoute para a busca, aqui deverá abrir o modal de intermédio
+                    onGetCurrentCoords={handleGetCurrentCoords}
+                    onCheckDangerRoutes={handleCheckDangerRoutes}
+                />
             </div>
-            
-            {/* Estilos Globais e Mapbox CSS (Inclusão manual para o ambiente) */}
+
             <style jsx global>{`
                 /* Font Inter */
                 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');

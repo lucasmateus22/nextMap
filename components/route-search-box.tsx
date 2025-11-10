@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { getCoords, getRoute, verifyDangerRoute } from "@/utils/search-route";
+import { getCoords, getRoute, verifyDangerRoute } from "@/app/utils/search-route";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
